@@ -161,3 +161,68 @@ jobs:
         with:
           name: app-jar
           path: target/*.jar
+
+
+
+  build-docker-image-job:
+    name: Build of Docker Image to GHCR(GitHub Container Registry)
+    # Este job depende da conclusão bem-sucedida dos jobs first-job, second-job e
+    needs:
+      - first-job
+      - second-job
+      - test-job
+    # Este job só será executado se o evento for um push na branch main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Permite ler o conteúdo do repositório
+      packages: write # Permite escrever pacotes no GitHub Container Registry
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Tags and Labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+            images: ${{ env.IMAGE }}
+            tags: |          
+              type=sha
+              type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build local to scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: githubactions-pratice:scan
+          cache-from: type=gha
+
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: githubactions-pratice:scan
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Login on GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
