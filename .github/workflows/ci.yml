@@ -183,7 +183,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Image name
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+        run: echo "IMAGE=phnaves/book-flow" >> "$GITHUB_ENV"
 
       - name: Tags and Labels
         id: meta
